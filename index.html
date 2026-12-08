@@ -437,6 +437,20 @@ footer{padding:80px 24px 40px}
   </div>
 </div>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "PASTE_YOUR_API_KEY",
+  authDomain: "PASTE_YOUR_AUTH_DOMAIN",
+  projectId: "PASTE_YOUR_PROJECT_ID",
+  storageBucket: "PASTE_YOUR_STORAGE_BUCKET",
+  messagingSenderId: "PASTE_YOUR_SENDER_ID",
+  appId: "PASTE_YOUR_APP_ID"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+</script>
 <script>
 let storeEntered = false;
 function enterStore() {
@@ -491,9 +505,9 @@ const categoriesList = [
   { key: "BOTTOMS", label: "Bottoms" }
 ];
 
-let items = JSON.parse(localStorage.getItem('nyec_items_v4')) || defaultItems;
-let reviews = JSON.parse(localStorage.getItem('nyec_reviews_v2')) || defaultReviews;
-let config = JSON.parse(localStorage.getItem('nyec_cfg_v4')) || {
+let items = defaultItems;
+let reviews = defaultReviews;
+let config = {
   whatsapp: "923167271822",
   insta: "notyo._.urexscloset",
   payNumber: "03167271822",
@@ -512,8 +526,9 @@ function generateTrackingId() {
   return `NYEC-TRK-${Math.floor(1000 + Math.random() * 9000)}`;
 }
 
-function saveData() { localStorage.setItem('nyec_items_v4', JSON.stringify(items)); }
-function saveReviews() { localStorage.setItem('nyec_reviews_v2', JSON.stringify(reviews)); }
+function saveData() { db.collection('store').doc('items').set({ list: JSON.parse(JSON.stringify(items)) }); }
+function saveReviews() { db.collection('store').doc('reviews').set({ list: JSON.parse(JSON.stringify(reviews)) }); }
+function saveConfigData() { db.collection('store').doc('config').set(JSON.parse(JSON.stringify(config))); }
 
 function priceCeiling() {
   return Math.max(500, Math.ceil(Math.max(...items.map(i => i.price), 0) / 100) * 100);
@@ -895,7 +910,7 @@ function saveConfig() {
   config.insta = document.getElementById('cfgInsta').value.trim();
   config.payNumber = document.getElementById('cfgPayNumber').value.trim();
   config.payTitle = document.getElementById('cfgPayTitle').value.trim();
-  localStorage.setItem('nyec_cfg_v4', JSON.stringify(config));
+  saveConfigData();
   alert("Settings saved successfully!");
 }
 
@@ -911,7 +926,8 @@ function addNewItem() {
 
   if (!title || !price) { alert("Please enter at least an item title and price."); return; }
 
-  const nextNum = String(items.length + 1).padStart(2, '0');
+  const nums = items.map(i => parseInt(i.id.replace('NYEC-', '')) || 0);
+  const nextNum = String(Math.max(0, ...nums) + 1).padStart(2, '0');
   items.unshift({ id: `NYEC-${nextNum}`, title, category, size, dims, cond, notes, price, sold: false, img, gallery: [img] });
   saveData();
   setupPriceSlider();
@@ -1017,15 +1033,28 @@ function goAbout() { document.getElementById('aboutUs').scrollIntoView({ behavio
 function openModal(id) { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 
-if (new URLSearchParams(window.location.search).get('admin') === 'true') {
-  enterStore();
-  openAdmin();
+async function loadStore() {
+  try {
+    const itemsDoc = await db.collection('store').doc('items').get();
+    if (itemsDoc.exists) { items = itemsDoc.data().list; } else { saveData(); }
+    const reviewsDoc = await db.collection('store').doc('reviews').get();
+    if (reviewsDoc.exists) { reviews = reviewsDoc.data().list; } else { saveReviews(); }
+    const configDoc = await db.collection('store').doc('config').get();
+    if (configDoc.exists) { config = configDoc.data(); } else { saveConfigData(); }
+  } catch (e) {
+    console.log(e);
+  }
+  setupPriceSlider();
+  renderCategoryTabs();
+  renderGrid();
+  renderReviews();
+  if (new URLSearchParams(window.location.search).get('admin') === 'true') {
+    enterStore();
+    openAdmin();
+  }
 }
 
-setupPriceSlider();
-renderCategoryTabs();
-renderGrid();
-renderReviews();
+loadStore();
 </script>
   <script src="nyec-upgrade.js"></script>
   <script src="nyec-mobile.js"></script>
